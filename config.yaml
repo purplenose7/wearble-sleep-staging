@@ -7,6 +7,7 @@ dreamt:
   rows_per_epoch: 1920
 
 seed: 77
+use_smoothing: false
 
 thresholds:
   max_missing_ratio: 0.10
