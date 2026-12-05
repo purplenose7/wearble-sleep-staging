@@ -9,7 +9,7 @@ import shap
 from sklearn.metrics import (f1_score, balanced_accuracy_score, cohen_kappa_score,
                              confusion_matrix, roc_auc_score, precision_recall_fscore_support)
 from sklearn.model_selection import StratifiedGroupKFold
-from dreamt.lightgbm_model import build_engineered_features, STAGE_MAP, CLASS_NAMES, CLS_TO_INT, CLS, K
+from dreamt.lightgbm_model import build_engineered_features, load_tuned_params, STAGE_MAP, CLASS_NAMES, CLS_TO_INT, CLS, K
 
 META = ['participant', 'epoch_number', 'label', 'usable', 'reason', 'target']
 warnings.filterwarnings('ignore')
@@ -277,3 +277,69 @@ def rel_time_check(frozen_dir, tables_dir, dreamt_parquet_path, aauwss_parquet_p
     out = pd.DataFrame(rows)
     out.to_csv(tables_dir/'external_rel_time_check.csv', index=False)
     print("\nREL_TIME CHECK (trained on DREAMT, tested on AAUWSS)\n", out.to_string(index=False))
+
+from sklearn.model_selection import StratifiedGroupKFold
+
+MODALITIES = {
+    'A1(HR/HRV only)':   ['HR', 'ibi', 'sdnn', 'rmssd', 'pnn50', 'beat_count', 'dominant_freq'],
+    'A2(Movement only)': ['mag', 'jerk', 'sd_x', 'sd_y', 'sd_z', 'share_away_1g', 'angle_change'],
+    'A3(EDA+TEMP only)': ['eda', 'temp'],
+    'A4(All Combined)':  None,
+    'A0(rel_time only)': [],
+}
+
+def modality_ablation_aauwss(frozen_dir, tables_dir, dreamt_parquet_path, aauwss_parquet_path,
+                             params_json_path, config):
+    tables_dir = Path(tables_dir); seed = config.get('seed', 42)
+    bundle = joblib.load(Path(frozen_dir)/'dreamt_lgbm_frozen.joblib')
+    all_cols = bundle['feature_cols']
+    _, consensus = load_tuned_params(params_json_path)
+
+    _, du_d, feat_d, _ = _prepare(dreamt_parquet_path)
+    _, du_a, feat_a, _ = _prepare(aauwss_parquet_path)
+    y_d = du_d['target'].map(CLS_TO_INT).to_numpy()
+    y_a = du_a['target'].map(CLS_TO_INT).to_numpy()
+    g_a = du_a['participant'].astype(str).to_numpy()
+    present = np.array(sorted(np.unique(y_a)))
+    n_parts = len(np.unique(g_a))
+
+    def cols_for(keys):
+        if keys is None:                                  # A4: everything
+            return all_cols
+        if keys == []:                                    # A0: time only
+            return ['rel_time']
+        return ['rel_time'] + [c for c in all_cols
+                               if c != 'rel_time' and any(k in c for k in keys)]
+
+    def fit(X, y):
+        return lgb.LGBMClassifier(**consensus, class_weight='balanced', objective='multiclass',
+                                  subsample_freq=1, random_state=seed, n_jobs=-1,
+                                  verbosity=-1).fit(X, y)
+
+    rows = []
+    for name, keys in MODALITIES.items():
+        cols = cols_for(keys)
+        Xd = np.ascontiguousarray(feat_d[cols].to_numpy(), dtype=np.float32)
+        Xa = np.ascontiguousarray(feat_a[cols].to_numpy(), dtype=np.float32)
+
+        pred = fit(Xd, y_d).predict(Xa)
+        s = _score(y_a, pred, present)
+        ci = _bootstrap(y_a, pred, g_a, present, seed=seed)
+
+        cv = []
+        for tr, va in StratifiedGroupKFold(min(5, n_parts), shuffle=True,
+                                           random_state=seed).split(Xa, y_a, g_a):
+            cv.append(_score(y_a[va], fit(Xa[tr], y_a[tr]).predict(Xa[va]), present))
+        cv = np.array(cv)
+
+        rows.append({
+            'Configuration': name, 'n_features': len(cols),
+            'AAUWSS_transfer_F1': f"{s[0]:.4f} [{ci[0,0]:.4f}, {ci[1,0]:.4f}]",
+            'AAUWSS_transfer_Kappa': f"{s[2]:.4f}",
+            'AAUWSS_in-domain_F1': f"{cv[:,0].mean():.4f} ± {cv[:,0].std():.4f}",
+            'AAUWSS_in-domain_Kappa': f"{cv[:,2].mean():.4f}",
+        })
+
+    out = pd.DataFrame(rows)
+    out.to_csv(tables_dir/'aauwss_modality_ablation.csv', index=False)
+    print("\nMODALITY ABLATION ON AAUWSS\n", out.to_string(index=False))
