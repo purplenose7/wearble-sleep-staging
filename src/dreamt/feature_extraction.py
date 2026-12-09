@@ -29,20 +29,19 @@ def downsample_dreamt_to_native(df_64hz):
     
     return native_signals
 
-def dreamt_extract_features(data_path, output_dir):
+def dreamt_extract_features(data_path, inventory_dir, output_dir):
     dreamt_files = sorted([f for f in os.listdir(data_path) if f.endswith('.csv')])
     dreamt_rows = []
-    sync_audit = pd.read_csv(output_dir/'dreamt_sync_audit.csv')
-    quality_audit = pd.read_csv(output_dir/'dreamt_quality_audit.csv')
+    sync_audit = pd.read_csv(inventory_dir/'dreamt_sync_audit.csv')
+    quality_audit = pd.read_csv(inventory_dir/'dreamt_quality_audit.csv')
     valid_participants = set(sync_audit.loc[sync_audit['status'] == 'PASS', 'participant'])
     
     for idx, file in enumerate(dreamt_files):
         participant_id = file[:4]
-        df_raw = pd.read_csv(data_path/file)
-        native = downsample_dreamt_to_native(df_raw)
-        
         if participant_id not in valid_participants:
             continue
+        df_raw = pd.read_csv(data_path/file)
+        native = downsample_dreamt_to_native(df_raw)
 
         participant_quality = quality_audit[quality_audit['participant'] == participant_id]
         prev_angle = None

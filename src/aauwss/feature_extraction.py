@@ -43,12 +43,13 @@ def aauwss_extract_features(inventory_dir, data_path, output_dir):
         prev_angle = None
 
         for _, epoch_row in group.iterrows():
-            usable = str(epoch_row['usable']).strip().lower() == 'true'
+            usable = epoch_row['usable'] if pd.notna(epoch_row['usable']) else False
             reason = epoch_row['reason']
 
-            if not epoch_row['usable']:
+            if not usable:
+                prev_angle = None
                 f_hr = HR_features_one_epoch([], freq=1)
-                f_acc, prev_angle = ACC_features_one_epoch(np.empty((0, 3)), prev_angle=prev_angle, fs=32)
+                f_acc, _ = ACC_features_one_epoch(np.empty((0, 3)), prev_angle=None, fs=32)
                 f_eda = EDA_features_one_epoch([], fs=4)
                 f_temp = TEMP_features_one_epoch([], fs=4)
 
@@ -61,7 +62,7 @@ def aauwss_extract_features(inventory_dir, data_path, output_dir):
             acc_signal = read_raw_slice_fast(empatica_dir/'ACC.csv',int(epoch_row['acc_start_row']),960,is_acc=True)/64.0
             eda_signal = read_raw_slice_fast(empatica_dir/'EDA.csv',int(epoch_row['eda_start_row']),120)
             temp_signal = read_raw_slice_fast(empatica_dir/'TEMP.csv',int(epoch_row['temp_start_row']),120)
-            hr_signal = read_raw_slice_fast(empatica_dir/'HR.CSV',int(epoch_row['hr_start_row']),int(round(epoch_row['hr_freq'] * 30)))
+            hr_signal = read_raw_slice_fast(empatica_dir/'HR.csv',int(epoch_row['hr_start_row']),int(round(epoch_row['hr_freq'] * 30)))
 
             epoch_signals = {'BVP': bvp_signal,'ACC': acc_signal,'EDA': eda_signal,'TEMP': temp_signal,'HR': hr_signal}
             

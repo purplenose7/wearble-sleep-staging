@@ -1,4 +1,4 @@
-participant,N1_usable,N2_usable,N3_usable,REM_usable,Wake_usable,Band not on wrist(EDA too low),Missing_hr_Segment,Stage_Missing
+participant,N1_usable,N2_usable,N3_usable,REM_usable,Wake_usable,Band not on wrist(EDA too low),No_wearable_data,Stage_Missing
 subject_01,145,307,99,230,64,0.0,0.0,0.0
 subject_02,125,132,132,61,196,105.0,0.0,0.0
 subject_03,96,341,233,208,51,0.0,0.0,2.0

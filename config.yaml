@@ -1,9 +1,9 @@
 aauwss: 
-  path: 'data\raw\AAUWSS'
+  path: 'data/raw/AAUWSS'
   rows_per_epoch: 1920 #64 rows per second * 30 seconds
 
 dreamt: 
-  path: 'data\raw\dreamt'
+  path: 'data/raw/dreamt'
   rows_per_epoch: 1920
 
 seed: 77

@@ -11,7 +11,7 @@ def aauwss_label_audit(data_path, output_dir):
     for file in os.listdir(data_path/'annotations'):
         df = pd.read_excel(data_path/'annotations'/file,usecols=['Sleep Stage','Epoch Number'])
         participant_id = file[:10]
-        df['Sleep Stage'].replace({'REM':'R','Wake':'W'}, inplace=True)
+        df['Sleep Stage'] = df['Sleep Stage'].replace({'REM':'R','Wake':'W'})
         epoch_val_counts = df['Sleep Stage'].value_counts()
         epochs_per_label = {f"{l}_epochs":epoch_val_counts[l] if l in epoch_val_counts.index else 0 for l in labels}
 
@@ -30,17 +30,17 @@ def aauwss_label_audit(data_path, output_dir):
                             **epochs_per_label})
 
 
-    label_audit_df = pd.DataFrame(label_audit).rename(columns={'Wake_epochs':'W_epochs', 'REM_epochs':'R_epochs'})
+    label_audit_df = pd.DataFrame(label_audit)
     label_audit_df.to_csv(output_dir/'aauwss_label_audit.csv',index=False)
     print(f"Saved aauwss_label_audit to {output_dir}.")
 
     edf_dir = data_path/'edfs'
     edf_files = sorted([f for f in os.listdir(edf_dir) if f.endswith('.edf')])
+    psg_channels_info = []
     if edf_files:
         sample_edf = edf_dir/edf_files[0]
         raw = mne.io.read_raw_edf(sample_edf, verbose=False)
         
-        psg_channels_info = []
         for ch_name in raw.ch_names:
             psg_channels_info.append({'channel_name': ch_name, 'sampling_rate_hz': raw.info['sfreq']})
 
@@ -88,7 +88,8 @@ def aauwss_missing_summary(data_path, output_dir):
             
             record = {'participant': participant_id,'epoch_number': epoch_num,'sleep_stage': stage,'epoch_start_utc': epoch_start_utc,
                       'usable': is_usable,'reason': reason}
-                
+
+            missing = []
             for sensor in ['BVP', 'ACC', 'EDA', 'TEMP', 'HR']:
                 match_seg = sensor_segments.get(sensor)
                 if match_seg is not None and match_seg['start_dt'] <= epoch_start_utc and epoch_end_utc <= match_seg['end_dt']:
@@ -99,8 +100,13 @@ def aauwss_missing_summary(data_path, output_dir):
                     record.update({f'{sensor.lower()}_start_row':start_row, 
                     f'{sensor.lower()}_end_row':end_row, f'{sensor.lower()}_freq':freq})
                 else:
-                    record.update({f'{sensor.lower()}_start_row': np.nan,f'{sensor.lower()}_end_row': np.nan,f'{sensor.lower()}_freq': np.nan,
-                                    'usable': False,'reason': f'Missing_{sensor.lower()}_Segment'})
+                    record.update({f'{sensor.lower()}_start_row': np.nan,f'{sensor.lower()}_end_row': np.nan,f'{sensor.lower()}_freq': np.nan})
+                    missing.append(sensor.lower())
+
+            if missing:
+                record['usable']=False
+                record['reason'] = 'No_wearable_data' if len(missing)==5 else f"Missing_{'+'.join(missing)}_segment"
+            
             all_alignments.append(record)
 
     df_alignment = pd.DataFrame(all_alignments)

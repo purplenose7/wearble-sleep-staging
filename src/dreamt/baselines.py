@@ -5,6 +5,8 @@ from pathlib import Path
 import numpy as np
 from sklearn.metrics import f1_score, balanced_accuracy_score, cohen_kappa_score, confusion_matrix, precision_recall_fscore_support
 from sklearn.preprocessing import StandardScaler
+from validation_helper import load_features
+from sklearn.impute import SimpleImputer
 
 
 class BaselineExperiment:
@@ -28,7 +30,7 @@ class BaselineExperiment:
         self._load_data()
 
     def _load_data(self):
-        df = pd.read_parquet(self.parquet_path)
+        df = load_features(self.parquet_path)
         self.df_usable = df[df['usable']].reset_index(drop=True)
 
         meta_cols = ['participant', 'epoch_number', 'label', 'usable', 'reason', 'target']
@@ -84,6 +86,10 @@ class BaselineExperiment:
                 X_train, y_train = self.X[train_idx], self.y[train_idx]
                 X_val, y_val = self.X[val_idx], self.y[val_idx]
 
+                imputer = SimpleImputer(strategy='median')
+                X_train = imputer.fit_transform(X_train)
+                X_val = imputer.transform(X_val)
+                
                 if scale:
                     scaler = StandardScaler()
                     X_train = scaler.fit_transform(X_train)
